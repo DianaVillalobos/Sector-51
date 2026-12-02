@@ -16,6 +16,7 @@ namespace Sector51.FPS
         public bool HasAuxKeycard;
         public bool HasPerimeterKeycard;
         public bool HasLabKeycard;
+        public bool HasResonanceCore;
         public bool PowerOn;
         public bool PuzzleA;
         public bool PuzzleB;

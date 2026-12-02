@@ -18,6 +18,12 @@ namespace Sector51.FPS
             this.targets = targets;
         }
 
+        public void Clear()
+        {
+            Prompt = null;
+            Current = null;
+        }
+
         public void Tick(Vector2 playerPosition, float angle, float dt, bool readInput, GameContext context)
         {
             cooldown = Mathf.Max(0f, cooldown - dt);

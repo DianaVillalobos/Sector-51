@@ -46,6 +46,7 @@ namespace Sector51.FPS
 
         private int stage;
         private bool levelComplete;
+        private float completionTimer;
         private bool telemetryPower;
         private bool bioHiddenOpen;
         private bool shortcutNorthOpen;
@@ -132,31 +133,72 @@ namespace Sector51.FPS
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             Keyboard kb = Keyboard.current;
+            bool dead = !vitals.IsAlive;
+
+            if (dead)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                if (OverlayOpen) CloseAllOverlays();
+                interaction.Clear();
+
+                if (kb != null && kb.mKey.wasPressedThisFrame)
+                {
+                    ReturnToMainMenu();
+                    return;
+                }
+
+                if (kb != null && kb.rKey.wasPressedThisFrame)
+                {
+                    SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                    return;
+                }
+
+                RenderFrame();
+                return;
+            }
+
+            if (levelComplete)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                if (OverlayOpen) CloseAllOverlays();
+                interaction.Clear();
+                completionTimer = Mathf.Max(0f, completionTimer - dt);
+
+                if (completionTimer <= 0f && kb != null && kb.mKey.wasPressedThisFrame)
+                {
+                    ReturnToMainMenu();
+                    return;
+                }
+
+                if (completionTimer <= 0f && kb != null && kb.rKey.wasPressedThisFrame)
+                {
+                    Sector51SaveSystem.Clear();
+                    SceneManager.LoadScene(Sector51GameBoot.Level1Scene);
+                    return;
+                }
+
+                RenderFrame();
+                return;
+            }
 
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
                 if (OverlayOpen) CloseAllOverlays();
-                else if (!levelComplete)
+                else
                 {
                     paused = !paused;
                     if (paused) Cursor.lockState = CursorLockMode.None;
                 }
             }
 
-            if ((paused || levelComplete) && kb != null && kb.mKey.wasPressedThisFrame)
+            if (paused && kb != null && kb.mKey.wasPressedThisFrame)
             {
                 ReturnToMainMenu();
                 return;
             }
 
-            if (!paused && !levelComplete && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            if (!paused && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
                 Cursor.lockState = CursorLockMode.Locked;
-
-            if ((!vitals.IsAlive || levelComplete) && kb != null && kb.rKey.wasPressedThisFrame)
-            {
-                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
-                return;
-            }
 
             if (OverlayOpen && !paused)
             {
@@ -165,7 +207,7 @@ namespace Sector51.FPS
                 return;
             }
 
-            if (!paused && !levelComplete && kb != null && kb.hKey.wasPressedThisFrame)
+            if (!paused && kb != null && kb.hKey.wasPressedThisFrame)
                 ShowHint(true);
 
             Tick(dt, true);
@@ -173,7 +215,7 @@ namespace Sector51.FPS
 
         private void Tick(float dt, bool readInput)
         {
-            if (!paused && !levelComplete)
+            if (!paused && !levelComplete && vitals.IsAlive)
             {
                 elapsed += dt;
                 controlsTimer = Mathf.Max(0f, controlsTimer - dt);
@@ -446,7 +488,7 @@ namespace Sector51.FPS
                     if (vaultKeypad.Solved) { SetMessage("BOVEDA DESBLOQUEADA", 3f); return; }
                     vaultKeypad.Begin(); SetMessage("INTRODUCE LA CLAVE DE LA BOVEDA", 3f); audio.Play("puzzle"); }, false);
             AddQuest("resonance_core", "E RECOGER NUCLEO", null, "", c => true, c => {
-                context.HasKeycard = true; // reused or tracked via stage
+                context.HasResonanceCore = true;
                 Advance(Level3Layout.StageVaultCore);
                 SetMessage("NUCLEO DE RESONANCIA ADQUIRIDO. DIRIGETE AL ALTAR CENTRAL.", 5f); audio.Play("pickup"); });
             AddQuest("doc_vance_diary", "E DIARIO DR. VANCE", null, "", c => true, c => {
@@ -466,7 +508,7 @@ namespace Sector51.FPS
                 SetMessage("NOTA: I-ONDA  II-PULSO  III-NUCLEO  IV-ORBITA EN EL ALTAR.", 5.5f); audio.Play("radio"); }, false);
             AddQuest("sign_sanctum", "E LEER SENAL", null, "", c => true, c => SetMessage("SANTUARIO CENTRAL / MATRIZ DE GLIFOS", 3f), false);
             AddQuest("glyph_altar", "E USAR ALTAR DE GLIFOS", "E FALTA NUCLEO DE RESONANCIA", "OBTEN EL NUCLEO DE RESONANCIA EN LA BOVEDA SUR",
-                c => stage >= Level3Layout.StageVaultCore || context.HasKeycard, c => {
+                c => stage >= Level3Layout.StageVaultCore || context.HasResonanceCore, c => {
                     if (glyphPuzzle.Solved) { SetMessage("SANTUARIO DESBLOQUEADO", 3f); return; }
                     glyphPuzzle.Begin(); SetMessage("ALINEA LOS CUATRO GLIFOS DE LAS ESTELAS", 3.5f); audio.Play("puzzle"); }, false);
 
@@ -686,6 +728,10 @@ namespace Sector51.FPS
                 map.SetDoorOpen(Level3Layout.BioHiddenDoorX, Level3Layout.BioHiddenDoorY, true);
             if (sanctumOpen && !map.Get(Level3Layout.SanctumDoorX, Level3Layout.SanctumDoorY).Open)
                 map.SetDoorOpen(Level3Layout.SanctumDoorX, Level3Layout.SanctumDoorY, true);
+            if (shortcutNorthOpen && !map.Get(Level3Layout.ShortcutNorthDoorX, Level3Layout.ShortcutNorthDoorY).Open)
+                map.SetDoorOpen(Level3Layout.ShortcutNorthDoorX, Level3Layout.ShortcutNorthDoorY, true);
+            if (vaultShortcutOpen && !map.Get(Level3Layout.VaultShortcutDoorX, Level3Layout.VaultShortcutDoorY).Open)
+                map.SetDoorOpen(Level3Layout.VaultShortcutDoorX, Level3Layout.VaultShortcutDoorY, true);
         }
 
         private void UpdateVisuals()
@@ -790,6 +836,7 @@ namespace Sector51.FPS
         {
             if (levelComplete) return;
             levelComplete = true;
+            completionTimer = 2.5f;
             stage = Level3Layout.StageComplete;
             Sector51SaveSystem.Clear();
             SetMessage("CONTACTO ESTABLECIDO: LA ESTRUCTURA HA RESPONDIDO", 8f);
@@ -819,7 +866,7 @@ namespace Sector51.FPS
                 hasLabKeycard = context.HasLabKeycard,
                 labAuxPower = true,
                 labMainPower = true,
-                hasResonanceCore = stage >= Level3Layout.StageVaultCore || context.HasKeycard,
+                hasResonanceCore = context.HasResonanceCore || stage >= Level3Layout.StageVaultCore,
                 contactTelemetryPower = telemetryPower,
                 contactVaultOpen = vaultKeypad.Solved,
                 contactGlyphsSolved = glyphPuzzle.Solved,
@@ -831,6 +878,9 @@ namespace Sector51.FPS
                 contactHiddenTrans2 = hiddenTrans2Read,
                 contactHiddenTrans3 = hiddenTrans3Read,
                 contactStelaeFoundMask = stelaeMask,
+                contactBioHiddenOpen = bioHiddenOpen,
+                contactShortcutNorthOpen = shortcutNorthOpen,
+                contactVaultShortcutOpen = vaultShortcutOpen,
                 battery = flashlight.Battery,
                 health = vitals.Health,
                 flashlightEnabled = flashlight.Enabled
@@ -845,8 +895,9 @@ namespace Sector51.FPS
 
             stage = Mathf.Clamp(data.stage, 0, Level3Layout.StageComplete);
             context.HasPerimeterKeycard = data.hasPerimeterKeycard;
-            context.HasKeycard = data.hasMainKeycard || data.hasResonanceCore;
+            context.HasKeycard = data.hasMainKeycard;
             context.HasLabKeycard = data.hasLabKeycard;
+            context.HasResonanceCore = data.hasResonanceCore || stage >= Level3Layout.StageVaultCore;
 
             telemetryPower = data.contactTelemetryPower || stage >= Level3Layout.StageTelemetryPower;
             if (telemetryPower)
@@ -859,19 +910,31 @@ namespace Sector51.FPS
                 vaultKeypad.RestoreSolved();
                 map.SetDoorOpen(Level3Layout.VaultDoorX, Level3Layout.VaultDoorY, true);
             }
-            if (data.hasResonanceCore || stage >= Level3Layout.StageVaultCore)
+            if (context.HasResonanceCore)
             {
                 ConsumeVisual("resonance_core");
             }
-            if (data.contactGlyphsSolved || stage >= Level3Layout.StageSanctumOpen)
+
+            bioHiddenOpen = data.contactBioHiddenOpen;
+            if (bioHiddenOpen)
+                map.SetDoorOpen(Level3Layout.BioHiddenDoorX, Level3Layout.BioHiddenDoorY, true);
+
+            vaultShortcutOpen = data.contactVaultShortcutOpen;
+            if (vaultShortcutOpen)
+                map.SetDoorOpen(Level3Layout.VaultShortcutDoorX, Level3Layout.VaultShortcutDoorY, true);
+
+            bool sanctumRestored = data.contactGlyphsSolved || stage >= Level3Layout.StageSanctumOpen;
+            if (sanctumRestored)
             {
                 glyphPuzzle.RestoreSolved();
                 sanctumOpen = true;
                 map.SetDoorOpen(Level3Layout.SanctumDoorX, Level3Layout.SanctumDoorY, true);
                 map.SetDoorOpen(Level3Layout.EntryDoorX, Level3Layout.EntryDoorY, true);
-                map.SetDoorOpen(Level3Layout.ShortcutNorthDoorX, Level3Layout.ShortcutNorthDoorY, true);
-                shortcutNorthOpen = true;
             }
+
+            shortcutNorthOpen = data.contactShortcutNorthOpen || sanctumRestored;
+            if (shortcutNorthOpen)
+                map.SetDoorOpen(Level3Layout.ShortcutNorthDoorX, Level3Layout.ShortcutNorthDoorY, true);
             pylonAlphaOn = data.contactPylonAlpha || stage >= Level3Layout.StagePylonsReady;
             pylonBetaOn = data.contactPylonBeta || stage >= Level3Layout.StagePylonsReady;
             pylonGammaOn = data.contactPylonGamma || stage >= Level3Layout.StagePylonsReady;
@@ -945,7 +1008,7 @@ namespace Sector51.FPS
                 Health = vitals.Health,
                 Battery = flashlight.Battery,
                 FlashlightOn = flashlight.Enabled,
-                InteractPrompt = levelComplete ? null : interaction.Prompt,
+                InteractPrompt = (levelComplete || !vitals.IsAlive) ? null : interaction.Prompt,
                 Objective = GetObjective(),
                 Message = currentMessage,
                 MessageTimer = messageTimer,
@@ -965,10 +1028,12 @@ namespace Sector51.FPS
                 Sequence = coreSequence != null && coreSequence.Open ? coreSequence : null,
                 IntroTitle = "ZONA DE CONTACTO",
                 IntroSubtitle = "INTERPRETA LOS SIMBOLOS Y ACTIVA LA ESTRUCTURA",
-                CompletionTitle = "CONTACTO ESTABLECIDO",
-                CompletionSubtitle = "LA ESTRUCTURA ALIENIGENA HA RESPONDIDO",
-                CompletionLine1 = "SENAL DE NIVEL 3 SINCRONIZADA",
-                CompletionLine2 = "M MENU PRINCIPAL  /  R REPETIR NIVEL 3",
+                CompletionTitle = "SECTOR 51: SENAL PERDIDA",
+                CompletionSubtitle = "MISION CUMPLIDA",
+                CompletionLine1 = "LA ESTRUCTURA HA RESPONDIDO. CONTACTO ESTABLECIDO.",
+                CompletionLine2 = completionTimer > 0f
+                    ? "PROCESANDO SENAL..."
+                    : "M MENU PRINCIPAL  /  R JUGAR DESDE NIVEL 1",
                 PauseLineExtra = "M VOLVER AL MENU PRINCIPAL"
             };
         }

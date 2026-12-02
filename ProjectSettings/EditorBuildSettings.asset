@@ -20,6 +20,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Sector51FPS/Scenes/Level2_Laboratory.unity
     guid: 9f87ca59f3e145eca2e47ff246cc82ee
+  - enabled: 1
+    path: Assets/Sector51FPS/Scenes/Level3_ContactZone.unity
+    guid: c4a1b2d3e5f6478890ab1c2d3e4f5a6b
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
 

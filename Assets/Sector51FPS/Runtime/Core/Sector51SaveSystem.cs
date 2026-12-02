@@ -52,6 +52,9 @@ namespace Sector51.FPS
         public bool contactHiddenTrans2;
         public bool contactHiddenTrans3;
         public int contactStelaeFoundMask;
+        public bool contactBioHiddenOpen;
+        public bool contactShortcutNorthOpen;
+        public bool contactVaultShortcutOpen;
     }
 
     public static class Sector51SaveSystem
