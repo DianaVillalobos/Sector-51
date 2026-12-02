@@ -1,0 +1,8 @@
+name: Unity MCP
+version: 0.0.1
+schema: v1
+
+mcpServers:
+  - name: Unity
+    type: streamable-http
+    url: http://127.0.0.1:8080/mcp
