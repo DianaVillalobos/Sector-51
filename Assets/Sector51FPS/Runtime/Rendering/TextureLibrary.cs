@@ -555,30 +555,7 @@ namespace Sector51.FPS
 
         private static PixelTexture BuildAlien()
         {
-            PixelTexture tex = new PixelTexture(48, 64);
-            for (int y = 0; y < 64; y++)
-            {
-                for (int x = 0; x < 48; x++)
-                {
-                    Color32 c = PixelColor.C(0, 0, 0, 0);
-                    float center = 24 + Mathf.Sin(y * 0.09f) * 3f;
-                    float halfWidth = y > 48 ? 8f : y > 20 ? 10f + Mathf.Sin(y * 0.14f) * 2f : 5f;
-                    if (Mathf.Abs(x - center) < halfWidth)
-                    {
-                        c = PixelColor.C(17, 14, 25);
-                        if ((x + y) % 9 == 0)
-                            c = PixelColor.C(48, 34, 66);
-                        if ((x == 20 || x == 27) && y > 24 && y < 52 && y % 5 != 0)
-                            c = PixelColor.C(112, 62, 168);
-                    }
-                    if (y >= 50 && y <= 54 && (x == 20 || x == 27))
-                        c = PixelColor.C(201, 118, 255);
-                    if (y >= 46 && y <= 49 && x >= 18 && x <= 21)
-                        c = PixelColor.C(146, 79, 208);
-                    tex.Set(x, y, c);
-                }
-            }
-            return tex;
+            return FinalCinematicPixelArt.Alien(FinalCinematicPixelArt.AlienPose.Idle, 0);
         }
 
         private static PixelTexture BuildEnemy()

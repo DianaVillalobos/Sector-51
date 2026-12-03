@@ -25,6 +25,7 @@ namespace Sector51.FPS
         private InteractionSystem interaction;
         private Level1Audio audio;
         private Level3BuildResult built;
+        private FinalCinematic cinematic;
 
         private readonly List<IInteractable> interactables = new List<IInteractable>();
         private readonly List<SecurityCamera> cameras = new List<SecurityCamera>();
@@ -79,12 +80,17 @@ namespace Sector51.FPS
             (glyphPuzzle != null && glyphPuzzle.Open) ||
             (coreSequence != null && coreSequence.Open);
 
+        private bool previewCinematicMode;
+
         private void Awake()
         {
             Instance = this;
             Application.targetFrameRate = 60;
             Application.runInBackground = true;
             FpsTuningSettings settings = tuning != null ? tuning : FpsTuningSettings.Load();
+#if UNITY_EDITOR
+            previewCinematicMode = Sector51GameBoot.ConsumeFinalCinematicPreviewRequest();
+#endif
 
             built = ContactZoneFactory.Create();
             map = built.Map;
@@ -124,9 +130,16 @@ namespace Sector51.FPS
             if (audio == null) audio = gameObject.AddComponent<Level1Audio>();
             audio.Initialise(settings.enableProceduralAudio);
             SetupDisplay();
-            TryRestoreCheckpoint();
-            if (stage <= 0 && string.IsNullOrEmpty(currentMessage))
-                SetMessage("ZONA DE CONTACTO: INTERPRETA LOS SIMBOLOS Y ACTIVA LA ESTRUCTURA", 5.5f);
+            if (previewCinematicMode)
+            {
+                BeginFinalCinematicPreview();
+            }
+            else
+            {
+                TryRestoreCheckpoint();
+                if (stage <= 0 && string.IsNullOrEmpty(currentMessage))
+                    SetMessage("ZONA DE CONTACTO: INTERPRETA LOS SIMBOLOS Y ACTIVA LA ESTRUCTURA", 5.5f);
+            }
         }
 
         private void Update()
@@ -154,6 +167,22 @@ namespace Sector51.FPS
                 }
 
                 RenderFrame();
+                return;
+            }
+
+            if (cinematic != null && !cinematic.Completed)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                if (OverlayOpen) CloseAllOverlays();
+                interaction.Clear();
+                cinematic.Tick(dt, true);
+                RenderFrame();
+                return;
+            }
+
+            if (cinematic != null && cinematic.Completed)
+            {
                 return;
             }
 
@@ -254,6 +283,13 @@ namespace Sector51.FPS
 
         private void RenderFrame()
         {
+            if (cinematic != null && !cinematic.Completed)
+            {
+                cinematic.Render();
+                surface.Apply();
+                return;
+            }
+
             UpdateSurveillanceCones();
             renderer.Render(player.Position, player.Angle, player.ViewBob, flashlight, context.Billboards, Time.frameCount, player.VerticalLook);
             hud.Draw(BuildHudState());
@@ -837,11 +873,38 @@ namespace Sector51.FPS
         {
             if (levelComplete) return;
             levelComplete = true;
-            completionTimer = 2.5f;
             stage = Level3Layout.StageComplete;
             Sector51SaveSystem.Clear();
-            SetMessage("CONTACTO ESTABLECIDO: LA ESTRUCTURA HA RESPONDIDO", 8f);
             audio.Play("complete");
+            BeginFinalCinematic();
+        }
+
+        private void BeginFinalCinematic()
+        {
+            if (cinematic != null) return;
+            if (OverlayOpen) CloseAllOverlays();
+            interaction.Clear();
+            paused = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            cinematic = new FinalCinematic(surface, renderer, textures.Alien, ReturnToMainMenu);
+        }
+
+        private void BeginFinalCinematicPreview()
+        {
+            if (cinematic != null) return;
+            previewCinematicMode = true;
+            levelComplete = true;
+            stage = Level3Layout.StageComplete;
+            completionTimer = 0f;
+            paused = false;
+            currentMessage = null;
+            currentHint = null;
+            if (OverlayOpen) CloseAllOverlays();
+            interaction.Clear();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            cinematic = new FinalCinematic(surface, renderer, textures.Alien, Sector51GameBoot.ReturnToMainMenu);
         }
 
         private void ReturnToMainMenu()
@@ -853,6 +916,7 @@ namespace Sector51.FPS
 
         private void SaveCheckpoint()
         {
+            if (previewCinematicMode) return;
             if (levelComplete) return;
             Sector51SaveData data = new Sector51SaveData
             {
@@ -1125,19 +1189,21 @@ namespace Sector51.FPS
             return string.Format(
                 "pos={0:0.00},{1:0.00};angle={2:0.0};hp={3:0.0};battery={4:0.0};flash={5};stage={6};" +
                 "tel={7};vault={8};glyphs={9};sanctum={10};pylons={11},{12},{13};core={14};" +
-                "fast={15};mimicN={16};mimicS={17};alerts={18};prompt={19};msg={20};complete={21};paused={22}",
+                "fast={15};mimicN={16};mimicS={17};alerts={18};prompt={19};msg={20};complete={21};paused={22};cinematic={23}",
                 player.Position.x, player.Position.y, player.Angle * Mathf.Rad2Deg, vitals.Health, flashlight.Battery, flashlight.Enabled,
                 stage, telemetryPower, vaultKeypad.Solved, glyphPuzzle.Solved, sanctumOpen,
                 pylonAlphaOn, pylonBetaOn, pylonGammaOn, coreAwakened,
                 fastEnemy != null ? fastEnemy.CurrentState.ToString() : "none",
                 mimicNorth != null ? mimicNorth.CurrentState.ToString() : "none",
                 mimicSanctum != null ? mimicSanctum.CurrentState.ToString() : "none",
-                alerts, interaction.Prompt ?? "-", currentMessage ?? "-", levelComplete, paused);
+                alerts, interaction.Prompt ?? "-", currentMessage ?? "-", levelComplete, paused,
+                cinematic != null ? cinematic.DebugState() : "none");
         }
 
         public string DebugInspectWorld() => string.Format(
-            "size={0}x{1};doors=8;props={2};cameras={3};lights={4};buffer={5}x{6}",
-            map.Width, map.Height, context.Billboards.Count, cameras.Count, built.Lights.Count, surface.Width, surface.Height);
+            "size={0}x{1};doors=8;props={2};cameras={3};lights={4};buffer={5}x{6};cinematic={7}",
+            map.Width, map.Height, context.Billboards.Count, cameras.Count, built.Lights.Count, surface.Width, surface.Height,
+            cinematic != null);
 
         public void DebugTeleport(float x, float y, float angleDeg) { player.Teleport(new Vector2(x, y), angleDeg * Mathf.Deg2Rad); lastHintPosition = player.Position; }
         public bool DebugMove(float dx, float dy) { Vector2 t = player.Position + new Vector2(dx, dy); if (!player.CanStand(t, map, context.Billboards)) return false; player.Teleport(t, player.Angle); return true; }
@@ -1146,6 +1212,27 @@ namespace Sector51.FPS
         public void DebugStep(float seconds) => Tick(Mathf.Clamp(seconds, 0f, 0.25f), false);
         public void DebugSetPaused(bool value) => paused = value;
         public void DebugReturnToMenu() => ReturnToMainMenu();
+
+        public bool DebugStartFinalCinematicForTest()
+        {
+            if (cinematic != null) return true;
+            CompleteLevel();
+            return cinematic != null;
+        }
+
+        public bool DebugRestartFinalCinematicForTest()
+        {
+            if (!levelComplete) CompleteLevel();
+            cinematic = null;
+            BeginFinalCinematic();
+            return cinematic != null;
+        }
+
+        public string DebugCinematicState() => cinematic != null ? cinematic.DebugState() : "none";
+        public void DebugAdvanceCinematic(float seconds) => cinematic?.DebugAdvance(seconds);
+        public void DebugSkipCinematic() => cinematic?.DebugSkip();
+        public void DebugSelectCinematicOption(int index) => cinematic?.DebugSelectOption(index);
+        public void DebugActivateCinematicOption() => cinematic?.DebugActivateSelected();
 
         public bool DebugSolveTelemetryCable()
         {

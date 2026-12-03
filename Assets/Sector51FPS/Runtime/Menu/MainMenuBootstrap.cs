@@ -93,13 +93,16 @@ namespace Sector51.FPS
             buttons.Clear();
             optionButtons.Clear();
             bool hasSave = Sector51SaveSystem.HasSave();
-            int bw = 220; int bh = 24; int x = 130; int y = 118;
+            int bw = 220; int bh = 24; int x = 130; int y = 126;
             int slot = 0;
-            buttons.Add(new MenuButton { Id = "new", Label = "NUEVA PARTIDA", Rect = new RectInt(x, y - slot * 32, bw, bh) }); slot++;
+            buttons.Add(new MenuButton { Id = "new", Label = "NUEVA PARTIDA", Rect = new RectInt(x, y - slot * 30, bw, bh) }); slot++;
             if (hasSave)
-            { buttons.Add(new MenuButton { Id = "continue", Label = "CONTINUAR", Rect = new RectInt(x, y - slot * 32, bw, bh), Enabled = true }); slot++; }
-            buttons.Add(new MenuButton { Id = "options", Label = "OPCIONES", Rect = new RectInt(x, y - slot * 32, bw, bh) }); slot++;
-            buttons.Add(new MenuButton { Id = "quit", Label = "SALIR", Rect = new RectInt(x, y - slot * 32, bw, bh) });
+            { buttons.Add(new MenuButton { Id = "continue", Label = "CONTINUAR", Rect = new RectInt(x, y - slot * 30, bw, bh), Enabled = true }); slot++; }
+#if UNITY_EDITOR
+            buttons.Add(new MenuButton { Id = "cinematic_preview", Label = "VER CINEMÁTICA FINAL", Rect = new RectInt(x, y - slot * 30, bw, bh) }); slot++;
+#endif
+            buttons.Add(new MenuButton { Id = "options", Label = "OPCIONES", Rect = new RectInt(x, y - slot * 30, bw, bh) }); slot++;
+            buttons.Add(new MenuButton { Id = "quit", Label = "SALIR", Rect = new RectInt(x, y - slot * 30, bw, bh) });
             selected = 0;
             EnsureSelection(buttons, ref selected);
 
@@ -272,6 +275,12 @@ namespace Sector51.FPS
                     }
                     else { status = "NO HAY PROGRESO GUARDADO"; statusTimer = 3f; BuildButtons(); }
                     break;
+#if UNITY_EDITOR
+                case "cinematic_preview":
+                    Sector51GameBoot.RequestFinalCinematicPreview();
+                    BeginTransition(Sector51GameBoot.Level3Scene, false);
+                    break;
+#endif
                 case "options":
                     state = MenuState.Options;
                     optionSelected = 0;

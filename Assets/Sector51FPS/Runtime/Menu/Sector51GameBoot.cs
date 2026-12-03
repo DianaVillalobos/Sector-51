@@ -8,6 +8,23 @@ namespace Sector51.FPS
     {
         public const string MainMenuScene = "MainMenu";
         public const string Level1Scene = "Level1_Desert";
+        public const string Level3Scene = "Level3_ContactZone";
+
+#if UNITY_EDITOR
+        public static bool PreviewFinalCinematicRequested { get; private set; }
+
+        public static void RequestFinalCinematicPreview()
+        {
+            PreviewFinalCinematicRequested = true;
+        }
+
+        public static bool ConsumeFinalCinematicPreviewRequest()
+        {
+            if (!PreviewFinalCinematicRequested) return false;
+            PreviewFinalCinematicRequested = false;
+            return true;
+        }
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void EnsureMainMenu()
