@@ -484,8 +484,10 @@ namespace Sector51.FPS
 
         private void DrawFooter()
         {
-            if (statusTimer > 0f)
-                PixelFont.DrawCentered(surface, status, surface.Width / 2, 18, 1, PixelColor.C(160, 142, 120));
+            // Drawn in the free band between the first button (top y 142) and the
+            // "PANTALLA PRINCIPAL" subtitle (y 162), so it never covers SALIR when CONTINUAR is shown.
+            if (statusTimer > 0f && state != MenuState.Options)
+                PixelFont.DrawCentered(surface, status, surface.Width / 2, 149, 1, PixelColor.C(160, 142, 120));
             PixelFont.DrawCentered(surface, "ENTER/E SELECCIONAR   FLECHAS NAVEGAR   RATON CLICK", surface.Width / 2, 8, 1, PixelColor.C(84, 96, 96));
         }
 

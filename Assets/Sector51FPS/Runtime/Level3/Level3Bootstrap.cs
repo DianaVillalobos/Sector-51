@@ -149,7 +149,7 @@ namespace Sector51.FPS
 
                 if (kb != null && kb.rKey.wasPressedThisFrame)
                 {
-                    SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                    Sector51GameBoot.RestartFromLastCheckpoint();
                     return;
                 }
 
@@ -374,11 +374,12 @@ namespace Sector51.FPS
             Vector2 fastSpawn = new Vector2(64.0f, 34.5f);
             fastEnemyVisual = new Billboard("contact_fast", fastSpawn, textures.Enemy, 0.9f, 0f, 0.10f);
             context.Billboards.Add(fastEnemyVisual);
-            fastEnemy = new EnemyBrain("contact_fast", fastSpawn, fastEnemyVisual, new[]
+            fastEnemyPatrol = new[]
             {
                 new Vector2(64.0f, 34.5f), new Vector2(45.5f, 34.5f),
                 new Vector2(45.5f, 17.5f), new Vector2(64.0f, 17.5f)
-            }, SetMessage, 8.5f, 1.45f, 3.25f, 1.0f, 16f, 0.95f, "CONTACTO: CRIATURA RAPIDA");
+            };
+            fastEnemy = new EnemyBrain("contact_fast", fastSpawn, fastEnemyVisual, fastEnemyPatrol, SetMessage, 8.5f, 1.45f, 3.25f, 1.0f, 16f, 0.95f, "CONTACTO: CRIATURA RAPIDA");
 
             Vector2 mimic1Spawn = new Vector2(33.5f, 38.5f);
             mimicNorthVisual = new Billboard("mimic_north", mimic1Spawn, textures.MimicDisguised, 0.70f, 0f, 0.14f);
@@ -845,10 +846,9 @@ namespace Sector51.FPS
 
         private void ReturnToMainMenu()
         {
-            Cursor.lockState = CursorLockMode.None;
             if (!levelComplete && vitals.IsAlive)
                 SaveCheckpoint();
-            SceneManager.LoadScene(Sector51GameBoot.MainMenuScene);
+            Sector51GameBoot.ReturnToMainMenu();
         }
 
         private void SaveCheckpoint()
@@ -955,6 +955,10 @@ namespace Sector51.FPS
             Vector2 pos = new Vector2(data.playerX, data.playerY);
             if (pos.sqrMagnitude < 0.01f || !player.CanStand(pos, map, context.Billboards))
                 pos = CheckpointPosition(stage);
+            // Never resume next to an active enemy (e.g. a save made with M mid-chase):
+            // fall back to the stage's designed checkpoint position instead.
+            if (IsUnsafeRespawn(pos))
+                pos = SafeCheckpointPosition(stage);
             player.Teleport(pos, data.playerAngle * Mathf.Deg2Rad);
             lastHintPosition = player.Position;
             levelComplete = stage >= Level3Layout.StageComplete;
@@ -969,6 +973,34 @@ namespace Sector51.FPS
             {
                 SetMessage("PUNTO DE CONTROL RECUPERADO", 4f);
             }
+        }
+
+        private const float SafeRespawnRadius = 9f; // above every enemy's detection/reveal range
+        private Vector2[] fastEnemyPatrol;
+
+        private bool IsUnsafeRespawn(Vector2 pos)
+        {
+            // Same activation rules as Tick(): the north mimic is always active, the rest after the sanctum opens.
+            if (mimicNorth != null && Vector2.Distance(pos, mimicNorth.Position) < SafeRespawnRadius) return true;
+            if (!sanctumOpen) return false;
+            if (mimicSanctum != null && Vector2.Distance(pos, mimicSanctum.Position) < SafeRespawnRadius) return true;
+            if (fastEnemy != null && Vector2.Distance(pos, fastEnemy.Position) < SafeRespawnRadius) return true;
+            if (fastEnemyPatrol != null)
+                foreach (Vector2 p in fastEnemyPatrol)
+                    if (Vector2.Distance(pos, p) < SafeRespawnRadius) return true;
+            return false;
+        }
+
+        // Walks back through the designed checkpoint positions (position only; stage and
+        // progress flags are untouched) until one is clear of every active enemy.
+        private Vector2 SafeCheckpointPosition(int s)
+        {
+            for (int st = s; st >= 0; st--)
+            {
+                Vector2 candidate = CheckpointPosition(st);
+                if (!IsUnsafeRespawn(candidate)) return candidate;
+            }
+            return built.PlayerSpawn;
         }
 
         private void ConsumeVisual(string id)

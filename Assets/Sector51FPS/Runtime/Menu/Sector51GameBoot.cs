@@ -15,5 +15,22 @@ namespace Sector51.FPS
             // Intentionally no-op: first build scene is MainMenu. Direct scene play in editor
             // should keep working for Level1/TestChamber validation.
         }
+
+        /// <summary>Reloads the active level from its last saved checkpoint (or from the start if none).</summary>
+        public static void RestartFromLastCheckpoint()
+        {
+            string scene = SceneManager.GetActiveScene().name;
+            Sector51SaveSystem.QueueContinueForScene(scene);
+            Cursor.lockState = CursorLockMode.None;
+            SceneManager.LoadScene(scene);
+        }
+
+        /// <summary>Returns to the main menu without carrying any queued level handoff.</summary>
+        public static void ReturnToMainMenu()
+        {
+            Sector51SaveSystem.ClearPendingLoad();
+            Cursor.lockState = CursorLockMode.None;
+            SceneManager.LoadScene(MainMenuScene);
+        }
     }
 }

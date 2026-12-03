@@ -72,6 +72,11 @@ namespace Sector51.FPS
             if (data == null) return;
             data.version = 2;
             if (string.IsNullOrEmpty(data.sceneName)) data.sceneName = "Level1_Desert";
+            // Never let a later save in the same level regress a more advanced checkpoint.
+            if (TryLoad(out Sector51SaveData existing) &&
+                string.Equals(existing.sceneName, data.sceneName, System.StringComparison.OrdinalIgnoreCase) &&
+                existing.stage > data.stage)
+                return;
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(data));
             PlayerPrefs.Save();
         }
@@ -107,6 +112,19 @@ namespace Sector51.FPS
         {
             if (!TryLoad(out Sector51SaveData data))
                 return false;
+            PendingLoad = data;
+            return true;
+        }
+
+        /// <summary>
+        /// Queues the stored checkpoint only if it belongs to the given scene. Used by the
+        /// death screen so R resumes from the last checkpoint of the current level.
+        /// </summary>
+        public static bool QueueContinueForScene(string sceneName)
+        {
+            PendingLoad = null;
+            if (!TryLoad(out Sector51SaveData data)) return false;
+            if (!string.Equals(data.sceneName, sceneName, System.StringComparison.OrdinalIgnoreCase)) return false;
             PendingLoad = data;
             return true;
         }

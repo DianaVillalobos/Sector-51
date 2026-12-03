@@ -115,7 +115,8 @@ namespace Sector51.FPS
             DrawBar(surface.Width - 126, bottom, 116, 9, state.Battery / Flashlight.MaxBattery,
                 state.FlashlightOn ? "BATERIA F:ON" : "BATERIA F:OFF", BatteryColor(state.Battery));
 
-            PixelFont.Draw(surface, "WASD MOVER  SHIFT CORRER  E USAR  ESC PAUSA", 10, bottom + 14, 1, DimCyan);
+            // Above the bar labels (y 22-28) so the controls line no longer overlaps "VIDA".
+            PixelFont.Draw(surface, "WASD MOVER  SHIFT CORRER  E USAR  ESC PAUSA", 10, bottom + 22, 1, DimCyan);
         }
 
         private void DrawBar(int x, int y, int width, int height, float ratio, string label, Color32 color)
@@ -157,12 +158,20 @@ namespace Sector51.FPS
                 PixelFont.Draw(surface, prompt, px + 5, py + 3, 1, Yellow);
             }
 
-            if (!string.IsNullOrEmpty(state.Objective) && state.Alive)
+            // Full-screen completion / game-over overlays own the centre of the screen:
+            // background texts (objective, messages, intro, hints) are not drawn behind them.
+            bool fullScreenOverlay = state.Completed || !state.Alive;
+            bool overlayOpen = (state.Puzzle != null && state.Puzzle.Open) ||
+                (state.Keypad != null && state.Keypad.Open) ||
+                (state.Sequence != null && state.Sequence.Open) ||
+                (state.GlyphPuzzle != null && state.GlyphPuzzle.Open);
+
+            if (!string.IsNullOrEmpty(state.Objective) && !fullScreenOverlay)
             {
                 PixelFont.DrawCentered(surface, state.Objective, surface.Width / 2, 42, 1, DimCyan);
             }
 
-            if (!string.IsNullOrEmpty(state.Message) && state.MessageTimer > 0f)
+            if (!string.IsNullOrEmpty(state.Message) && state.MessageTimer > 0f && !fullScreenOverlay)
             {
                 int width = PixelFont.Measure(state.Message, 1) + 16;
                 int x = Mathf.Max(4, surface.Width / 2 - width / 2);
@@ -172,21 +181,19 @@ namespace Sector51.FPS
                 PixelFont.Draw(surface, state.Message, x + 8, y + 4, 1, White);
             }
 
-            if (state.ControlsTimer > 0f && state.Elapsed < 12f && !state.Paused)
+            // Intro title sits above the crosshair (y 156-182), clear of the interaction
+            // prompt (y ~101-113) and the message box (y 60-75) it used to overlap.
+            if (state.ControlsTimer > 0f && state.Elapsed < 12f && !state.Paused && !fullScreenOverlay && !overlayOpen)
             {
                 PixelFont.DrawCentered(surface,
                     string.IsNullOrEmpty(state.IntroTitle) ? "LA SENAL TE TRAJO AQUI" : state.IntroTitle,
-                    surface.Width / 2, 92, 2, Cyan);
+                    surface.Width / 2, 168, 2, Cyan);
                 PixelFont.DrawCentered(surface,
                     string.IsNullOrEmpty(state.IntroSubtitle) ? "CLICK PARA BLOQUEAR EL RATON" : state.IntroSubtitle,
-                    surface.Width / 2, 72, 1, White);
+                    surface.Width / 2, 156, 1, White);
             }
 
-            bool overlayOpen = (state.Puzzle != null && state.Puzzle.Open) ||
-                (state.Keypad != null && state.Keypad.Open) ||
-                (state.Sequence != null && state.Sequence.Open) ||
-                (state.GlyphPuzzle != null && state.GlyphPuzzle.Open);
-            if (!string.IsNullOrEmpty(state.Hint) && state.HintTimer > 0f && state.Alive &&
+            if (!string.IsNullOrEmpty(state.Hint) && state.HintTimer > 0f && !fullScreenOverlay &&
                 !state.Paused && !overlayOpen)
                 DrawHint(state.Hint);
         }
@@ -549,7 +556,7 @@ namespace Sector51.FPS
             Dim(0, 0, surface.Width, surface.Height, 0.78f);
             PixelFont.DrawCentered(surface, "SENAL PERDIDA", surface.Width / 2, surface.Height / 2 + 24, 2, Red);
             PixelFont.DrawCentered(surface, "ALEX NO VOLVIO A EMITIR", surface.Width / 2, surface.Height / 2 - 2, 1, White);
-            PixelFont.DrawCentered(surface, "REINICIA LA ESCENA", surface.Width / 2, surface.Height / 2 - 24, 1, DimCyan);
+            PixelFont.DrawCentered(surface, "R ÚLTIMO CHECKPOINT · M MENÚ", surface.Width / 2, surface.Height / 2 - 24, 1, DimCyan);
         }
 
         private void Dim(int x, int y, int width, int height, float amount)

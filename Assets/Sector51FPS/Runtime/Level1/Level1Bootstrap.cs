@@ -133,6 +133,19 @@ namespace Sector51.FPS
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
 
+            if (!vitals.IsAlive)
+            {
+                // Freeze gameplay behind the death screen (same behaviour as Level 3).
+                Cursor.lockState = CursorLockMode.None;
+                if (OverlayOpen) CloseOverlays();
+                interaction.Clear();
+                Keyboard deadKb = Keyboard.current;
+                if (deadKb != null && deadKb.mKey.wasPressedThisFrame) { ReturnToMainMenu(); return; }
+                if (deadKb != null && deadKb.rKey.wasPressedThisFrame) { Sector51GameBoot.RestartFromLastCheckpoint(); return; }
+                RenderFrame();
+                return;
+            }
+
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 if (OverlayOpen)
@@ -146,12 +159,16 @@ namespace Sector51.FPS
                 }
             }
 
+            if (paused && !levelComplete && Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
+            {
+                ReturnToMainMenu();
+                return;
+            }
+
             if (!paused && !levelComplete && Mouse.current != null &&
                 Mouse.current.leftButton.wasPressedThisFrame)
                 Cursor.lockState = CursorLockMode.Locked;
 
-            if (!vitals.IsAlive && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
-                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             if (levelComplete)
             {
                 if (completionTimer > 0f)
@@ -186,7 +203,7 @@ namespace Sector51.FPS
 
         private void Tick(float dt, bool readInput)
         {
-            if (!paused && !levelComplete)
+            if (!paused && !levelComplete && vitals.IsAlive)
             {
                 elapsed += dt;
                 controlsTimer = Mathf.Max(0f, controlsTimer - dt);
@@ -977,6 +994,13 @@ namespace Sector51.FPS
             audio.Play("complete");
         }
 
+        private void ReturnToMainMenu()
+        {
+            if (!levelComplete && vitals.IsAlive)
+                SaveCheckpoint();
+            Sector51GameBoot.ReturnToMainMenu();
+        }
+
         private void SaveCheckpoint()
         {
             if (levelComplete) return;
@@ -1113,7 +1137,8 @@ namespace Sector51.FPS
                 Completed = levelComplete,
                 Keypad = activeKeypad,
                 Sequence = activeSequence,
-                CompletionLine2 = "R CONTINUAR  /  ACCESO AL SUBNIVEL"
+                CompletionLine2 = "R CONTINUAR  /  ACCESO AL SUBNIVEL",
+                PauseLineExtra = "M VOLVER AL MENU PRINCIPAL"
             };
         }
 

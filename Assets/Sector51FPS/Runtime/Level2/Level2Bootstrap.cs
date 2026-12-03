@@ -98,15 +98,31 @@ namespace Sector51.FPS
         private void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (!vitals.IsAlive)
+            {
+                // Freeze gameplay behind the death screen (same behaviour as Level 3).
+                Cursor.lockState = CursorLockMode.None;
+                if (auxPuzzle.Open) auxPuzzle.Close();
+                if (mainPuzzle.Open) mainPuzzle.Close();
+                interaction.Clear();
+                Keyboard deadKb = Keyboard.current;
+                if (deadKb != null && deadKb.mKey.wasPressedThisFrame) { ReturnToMainMenu(); return; }
+                if (deadKb != null && deadKb.rKey.wasPressedThisFrame) { Sector51GameBoot.RestartFromLastCheckpoint(); return; }
+                RenderFrame();
+                return;
+            }
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 if (OverlayOpen) { if (auxPuzzle.Open) auxPuzzle.Close(); if (mainPuzzle.Open) mainPuzzle.Close(); }
                 else { paused = !paused; if (paused) Cursor.lockState = CursorLockMode.None; }
             }
+            if (paused && !levelComplete && Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
+            {
+                ReturnToMainMenu();
+                return;
+            }
             if (!paused && !levelComplete && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
                 Cursor.lockState = CursorLockMode.Locked;
-            if (!vitals.IsAlive && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
-                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             if (levelComplete)
             {
                 if (completionTimer > 0f)
@@ -132,7 +148,7 @@ namespace Sector51.FPS
 
         private void Tick(float dt, bool readInput)
         {
-            if (!paused && !levelComplete)
+            if (!paused && !levelComplete && vitals.IsAlive)
             {
                 elapsed += dt;
                 controlsTimer = Mathf.Max(0f, controlsTimer - dt);
@@ -266,9 +282,10 @@ namespace Sector51.FPS
             Vector2 spawn = new Vector2(50.5f, 10.5f);
             enemyVisual = new Billboard("lab_enemy", spawn, textures.Enemy, 0.9f, 0f, 0.08f);
             context.Billboards.Add(enemyVisual);
-            fastEnemy = new EnemyBrain("lab_enemy", spawn, enemyVisual, new[] {
+            fastEnemyPatrol = new[] {
                 new Vector2(50.5f, 10.5f), new Vector2(52.4f, 13.8f), new Vector2(48.8f, 13.8f), new Vector2(50.5f, 7.8f)
-            }, SetMessage, 8.5f, 1.4f, 3.2f, 1.0f, 18f, 0.9f, "CONTACTO: CRIATURA RAPIDA");
+            };
+            fastEnemy = new EnemyBrain("lab_enemy", spawn, enemyVisual, fastEnemyPatrol, SetMessage, 8.5f, 1.4f, 3.2f, 1.0f, 18f, 0.9f, "CONTACTO: CRIATURA RAPIDA");
         }
         private void BuildInteractables()
         {
@@ -564,6 +581,13 @@ namespace Sector51.FPS
             audio.Play("complete");
         }
 
+        private void ReturnToMainMenu()
+        {
+            if (!levelComplete && vitals.IsAlive)
+                SaveCheckpoint();
+            Sector51GameBoot.ReturnToMainMenu();
+        }
+
         private void SaveCheckpoint()
         {
             if (levelComplete) return;
@@ -623,10 +647,46 @@ namespace Sector51.FPS
             flashlight.ToggleForDebug(data.flashlightEnabled && flashlight.Battery > 0f);
             Vector2 pos = new Vector2(data.playerX, data.playerY);
             if (pos.sqrMagnitude < 0.01f || !player.CanStand(pos, map, context.Billboards)) pos = CheckpointPosition(stage);
+            // Never resume next to an active enemy or inside its patrol route (e.g. a save made
+            // with M mid-chase): fall back to the nearest safe designed checkpoint position.
+            if (IsUnsafeRespawn(pos)) pos = SafeCheckpointPosition(stage);
             player.Teleport(pos, data.playerAngle * Mathf.Deg2Rad);
             lastHintPosition = player.Position;
             levelComplete = stage >= Level2Layout.StageComplete;
+            if (stage == 0 && !levelComplete)
+            {
+                // Persist the Level 1 -> Level 2 handoff (mirrors Level 3) so death/Continue
+                // resume Level 2 instead of falling back to the last Level 1 checkpoint.
+                SaveCheckpoint();
+                SetMessage("LABORATORIO SUBTERRANEO: ENERGIA INESTABLE", 5f);
+                return;
+            }
             SetMessage(levelComplete ? "NIVEL 2 COMPLETADO" : "PUNTO DE CONTROL RECUPERADO", 4f);
+        }
+
+        private const float SafeRespawnRadius = 9f; // above the fast enemy's 8.5 detection range
+        private Vector2[] fastEnemyPatrol;
+
+        private bool IsUnsafeRespawn(Vector2 pos)
+        {
+            if (fastEnemy == null || !mainPower) return false; // same activation rule as Tick()
+            if (Vector2.Distance(pos, fastEnemy.Position) < SafeRespawnRadius) return true;
+            if (fastEnemyPatrol != null)
+                foreach (Vector2 p in fastEnemyPatrol)
+                    if (Vector2.Distance(pos, p) < SafeRespawnRadius) return true;
+            return false;
+        }
+
+        // Walks back through the designed checkpoint positions (position only; stage and
+        // progress flags are untouched) until one is clear of the enemy.
+        private Vector2 SafeCheckpointPosition(int s)
+        {
+            for (int st = s; st >= 0; st--)
+            {
+                Vector2 candidate = CheckpointPosition(st);
+                if (!IsUnsafeRespawn(candidate)) return candidate;
+            }
+            return built.PlayerSpawn;
         }
 
         private void ConsumeVisual(string id, bool consumed = true)
@@ -674,7 +734,8 @@ namespace Sector51.FPS
                 CompletionTitle = "NIVEL 2 COMPLETADO",
                 CompletionSubtitle = "LA SENAL VIENE DE MAS ABAJO",
                 CompletionLine1 = "EXTRACCION ACTIVADA",
-                CompletionLine2 = "R CONTINUAR  /  ZONA DE CONTACTO"
+                CompletionLine2 = "R CONTINUAR  /  ZONA DE CONTACTO",
+                PauseLineExtra = "M VOLVER AL MENU PRINCIPAL"
             };
         }
 
